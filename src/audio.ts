@@ -337,11 +337,16 @@ function degreeMidi(root: number, scale: number[], degree: number): number {
   return root + scale[idx] + oct * 12;
 }
 
+/** Stinger drum level on the effects bus (tuned against the music bed; see scripts/sting-balance.mjs). */
+const STING_LEVEL = 0.4;
+
 class BoutiqueAudio {
   private ctx: AudioContext | null = null;
   private master: GainNode | null = null;
   private music: GainNode | null = null;
   private sfx: GainNode | null = null;
+  /** Game-show stinger drums: their own bus so they sit on top of the bed, not inside it. */
+  private sting: GainNode | null = null;
   private busA: GainNode | null = null;
   private busB: GainNode | null = null;
   private bus: GainNode | null = null;
@@ -362,6 +367,7 @@ class BoutiqueAudio {
   private muted = false;
   private started = false;
   private voices = 0;
+  private dipUntil = 0;
   private light = false;
   private generation = 0;
   onTrack: ((title: string) => void) | null = null;
@@ -390,6 +396,9 @@ class BoutiqueAudio {
         this.sfx = this.ctx.createGain();
         this.sfx.gain.value = 0.85;
         this.sfx.connect(this.master);
+        this.sting = this.ctx.createGain();
+        this.sting.gain.value = STING_LEVEL;
+        this.sting.connect(this.sfx);
         this.duck = this.gain(1);
         this.duck.connect(this.music);
         this.busA = this.gain(1);
@@ -455,24 +464,32 @@ class BoutiqueAudio {
     if (!this.ctx || !this.started || !this.sfx) return;
     const t0 = this.ctx.currentTime + 0.02;
     const out = this.sfx;
+    const drum = this.sting ?? this.sfx;
+    const hit = (k: 'kick' | 'snare' | 'open' | 'clap' | 'rim', t: number, e: number) => this.hit(k, t, e, drum);
     const arp = (notes: number[], step: number, dur: number, type: OscillatorType, gain: number) =>
-      notes.forEach((n, i) => this.tone(midi(n), t0 + i * step, dur, type, gain, out));
+      notes.forEach((n, i) => this.tone(midi(n), t0 + i * step, dur, type, gain, out, { priority: true }));
     switch (kind) {
       case 'walk':
-        this.hit('kick', t0, 0.9);
-        this.hit('clap', t0 + 0.2, 0.7);
-        this.tone(midi(74), t0 + 0.2, 0.3, 'triangle', 0.05, out, { slide: midi(81) });
+        // A runway "boom-clap": the bed dips for a beat so the hit lands on top of it.
+        this.dip(t0, 0.55, 0.45);
+        hit('kick', t0, 1);
+        hit('kick', t0 + 0.1, 0.55);
+        hit('clap', t0 + 0.22, 0.95);
+        this.tone(midi(74), t0 + 0.22, 0.3, 'triangle', 0.05, out, { slide: midi(81), priority: true });
         break;
       case 'drumroll':
-        for (let i = 0; i < 14; i++) this.hit('snare', t0 + i * 0.07, 0.35 + i * 0.03);
+        this.dip(t0, 0.6, 1.1);
+        for (let i = 0; i < 14; i++) hit('snare', t0 + i * 0.07, 0.45 + i * 0.04);
+        hit('kick', t0 + 14 * 0.07, 1);
         break;
       case 'reveal':
         arp([67, 71, 74, 79], 0.06, 0.5, 'triangle', 0.05);
-        this.hit('open', t0, 0.6);
+        hit('open', t0, 0.8);
+        hit('kick', t0, 0.8);
         break;
       case 'through':
         arp([72, 76, 79, 84, 88], 0.09, 0.4, 'triangle', 0.05);
-        this.hit('clap', t0 + 0.36, 0.8);
+        hit('clap', t0 + 0.36, 0.9);
         break;
       case 'bow':
         arp([65, 69, 72], 0.14, 0.9, 'sine', 0.045);
@@ -488,12 +505,14 @@ class BoutiqueAudio {
           if (!this.ctx) return;
           const t = this.ctx.currentTime + 0.02;
           [72, 76, 79, 84].forEach((n) => this.tone(midi(n), t, 1.4, 'triangle', 0.04, out, { filter: 2400 }));
-          this.hit('open', t, 0.9);
+            this.hit('open', t, 0.9, drum);
+          this.hit('kick', t, 0.9, drum);
         }, 520);
         break;
       case 'paddle':
-        this.hit('rim', t0, 0.8);
-        this.tone(midi(84), t0, 0.12, 'sine', 0.04, out);
+        hit('rim', t0, 0.9);
+        hit('kick', t0, 0.5);
+        this.tone(midi(84), t0, 0.12, 'sine', 0.04, out, { priority: true });
         break;
     }
   }
@@ -713,27 +732,42 @@ class BoutiqueAudio {
     }
   }
 
-  private hit(kind: 'kick' | 'snare' | 'hat' | 'open' | 'clap' | 'rim', time: number, energy: number): void {
-    if (!this.ctx || !this.bus) return;
+  private hit(kind: 'kick' | 'snare' | 'hat' | 'open' | 'clap' | 'rim', time: number, energy: number, to?: AudioNode): void {
+    const dest = to ?? this.bus;
+    if (!this.ctx || !dest) return;
+    const priority = Boolean(to);
     if (kind === 'kick') {
-      this.tone(150, time, 0.18, 'sine', 0.12 * energy, this.bus, { slide: 48 });
-      this.pump(time);
+      this.tone(150, time, 0.18, 'sine', 0.12 * energy, dest, { slide: 48, priority });
+      if (!priority) this.pump(time);
       return;
     }
     if (kind === 'hat' || kind === 'open') {
-      this.noiseAt(time, kind === 'open' ? 0.12 : 0.04, 0.025 * energy, 7000, 'highpass', this.bus);
+      this.noiseAt(time, kind === 'open' ? 0.12 : 0.04, 0.025 * energy, 7000, 'highpass', dest);
       return;
     }
     if (kind === 'rim') {
-      this.tone(880, time, 0.05, 'square', 0.02 * energy, this.bus);
+      this.tone(880, time, 0.05, 'square', 0.02 * energy, dest, { priority });
       return;
     }
-    this.tone(180, time, 0.12, 'triangle', 0.04 * energy, this.bus);
-    this.noiseAt(time, 0.12, 0.04 * energy, kind === 'clap' ? 1200 : 1800, 'bandpass', this.bus);
+    this.tone(180, time, 0.12, 'triangle', 0.04 * energy, dest, { priority });
+    this.noiseAt(time, 0.12, 0.04 * energy, kind === 'clap' ? 1200 : 1800, 'bandpass', dest);
+  }
+
+  /** Briefly lower the music bed so a stinger reads clearly over it. */
+  private dip(time: number, depth: number, hold: number): void {
+    if (!this.duck) return;
+    const g = this.duck.gain;
+    this.dipUntil = time + hold + 0.35;
+    g.cancelScheduledValues(time);
+    g.setValueAtTime(g.value, time);
+    g.linearRampToValueAtTime(depth, time + 0.04);
+    g.setValueAtTime(depth, time + hold);
+    g.linearRampToValueAtTime(1, time + hold + 0.35);
   }
 
   private pump(time: number): void {
     if (!this.duck || !this.ctx) return;
+    if (time < this.dipUntil) return;
     const g = this.duck.gain;
     g.cancelScheduledValues(time);
     g.setValueAtTime(1, time);
@@ -748,10 +782,11 @@ class BoutiqueAudio {
     type: OscillatorType,
     gain: number,
     dest: AudioNode,
-    opts?: { slide?: number; filter?: number },
+    opts?: { slide?: number; filter?: number; priority?: boolean },
   ): void {
     if (!this.ctx) return;
-    if (this.voices >= (this.light ? 10 : 18)) return;
+    // Stingers get a few reserved voices so a busy bar never swallows them.
+    if (this.voices >= (this.light ? 10 : 18) + (opts?.priority ? 8 : 0)) return;
     this.voices += 1;
     const osc = this.ctx.createOscillator();
     const g = this.ctx.createGain();
