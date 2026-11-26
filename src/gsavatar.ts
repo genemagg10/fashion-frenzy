@@ -234,7 +234,7 @@ export function accBox(item: GsAccessory, outfit: string, img: { w: number; h: n
 }
 
 /** The podium crown: where a big gold crown sits on this look's head, as % of the 320x440 avatar. */
-export function crownBox(outfit: string, w = 104): { left: number; top: number; width: number } {
+export function crownBox(outfit: string, w = 150): { left: number; top: number; width: number } {
   const crown = gsAcc('gold-crown');
   const meta = (GS_META.acc as Record<string, { w: number; h: number }>)['gold-crown'] ?? { w: 244, h: 170 };
   const box = accBox({ ...(crown as GsAccessory), w, dy: 8 }, outfit, meta);

@@ -698,7 +698,7 @@ function podiumHtml(): string {
     const look = { ...c.look, acc: c.look.acc.filter((id) => gsAcc(id)?.slot !== 'head') };
     const box = crownBox(look.outfit);
     const src = spriteUrl('sprites/gs/acc/gold-crown.png');
-    const sparks = Array.from({ length: 8 }, (_, k) => `<i style="--a:${k * 45 + 22}deg;--k:${k}"></i>`).join('');
+    const sparks = Array.from({ length: 12 }, (_, k) => `<i style="--a:${k * 30 + 15}deg;--k:${k % 4}"></i>`).join('');
     return `<figure class="gs-pod p1 ${c.you ? 'me' : ''}">${av(look)}
       <span class="gs-crown" aria-hidden="true" style="left:${box.left.toFixed(2)}%;top:${box.top.toFixed(2)}%;width:${box.width.toFixed(2)}%">
         <span class="gs-crown-drop"><img class="sprite" width="244" height="170" alt="" src="${src}"><b class="gs-crown-glint" style="--m:url('${src}')"></b></span>
@@ -1044,6 +1044,13 @@ export function gsDebug() {
     rivals(effort: number): void {
       const t = theme().id;
       for (const c of st.field) if (!c.you) c.look = rivalLook(c.kind, c.skin, t, effort);
+    },
+    /** Jump straight to the podium with the current field (for screenshot checks). */
+    podium(): void {
+      st.stage = FIELD.length - 1;
+      st.field = st.field.slice(0, 3);
+      st.phase = 'podium';
+      host?.draw();
     },
     worst(): void {
       const t = theme().id;
