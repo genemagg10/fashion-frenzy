@@ -697,7 +697,7 @@ function podiumHtml(): string {
     // The winner's own headwear comes off so the big gold crown can land on their head.
     const look = { ...c.look, acc: c.look.acc.filter((id) => gsAcc(id)?.slot !== 'head') };
     const box = crownBox(look.outfit);
-    const src = spriteUrl('sprites/gs/acc/gold-crown.png');
+    const src = new URL(spriteUrl('sprites/gs/acc/gold-crown.png'), document.baseURI).href;
     const sparks = Array.from({ length: 12 }, (_, k) => `<i style="--a:${k * 30 + 15}deg;--k:${k % 4}"></i>`).join('');
     return `<figure class="gs-pod p1 ${c.you ? 'me' : ''}">${av(look)}
       <span class="gs-crown" aria-hidden="true" style="left:${box.left.toFixed(2)}%;top:${box.top.toFixed(2)}%;width:${box.width.toFixed(2)}%">
