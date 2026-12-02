@@ -97,6 +97,8 @@ const session: {
   declinedShow: boolean;
   keepCustomer: boolean;
   sketchIndex: number;
+  /** Which line the show sketchbook is on (null = pick a default for this look). */
+  showLine: 'girl' | 'boy' | null;
   cat: 'sleep' | 'sit' | 'gone';
   catTaps: number;
   lampTaps: number;
@@ -123,6 +125,7 @@ const session: {
   declinedShow: false,
   keepCustomer: false,
   sketchIndex: 0,
+  showLine: null,
   cat: 'sleep',
   catTaps: 0,
   lampTaps: 0,
@@ -181,7 +184,11 @@ export function boot(): void {
     hud: () => hud(),
     saveLook: (look, theme, place) => saveShowLook(look, theme, place),
   });
-  if (/debug/.test(location.search)) (window as unknown as { __ffGs: ReturnType<typeof gsDebug> }).__ffGs = gsDebug();
+  if (/debug/.test(location.search)) {
+    const w = window as unknown as { __ffGs: ReturnType<typeof gsDebug>; __ffAudio: typeof audio };
+    w.__ffGs = gsDebug();
+    w.__ffAudio = audio;
+  }
   const app = document.getElementById('app');
   if (!app) return;
   let origin: { x: number; y: number } | null = null;
@@ -308,6 +315,8 @@ function paint(): void {
   const bump = session.hudBump;
   session.hudBump = false;
   if (bump) document.querySelector('.stat-coins')?.classList.add('bump');
+  const chip = document.getElementById('now-playing');
+  if (chip?.classList.contains('show')) placeNowPlaying(chip);
 }
 
 function stageClass(): string {
@@ -392,9 +401,59 @@ function showNowPlaying(title: string): void {
   if (label) label.textContent = title;
   chip.classList.remove('show');
   void chip.offsetWidth;
+  placeNowPlaying(chip);
   chip.classList.add('show');
   window.clearTimeout(trackTimer);
-  trackTimer = window.setTimeout(() => chip?.classList.remove('show'), 3400);
+  trackTimer = window.setTimeout(() => {
+    chip?.classList.remove('show');
+    document.querySelectorAll('.np-hide').forEach((el) => el.classList.remove('np-hide'));
+  }, 3400);
+}
+
+/**
+ * The song chip lives inside the header bar so it never lands on stage labels:
+ * in the widest free gap of the bar, or (on narrow phones) briefly in place of the coin and heart counters.
+ */
+function placeNowPlaying(chip: HTMLElement): void {
+  document.querySelectorAll('.np-hide').forEach((el) => el.classList.remove('np-hide'));
+  chip.style.maxWidth = '';
+  chip.style.left = '0px';
+  const bar = document.querySelector('.hud, .runway-bar') as HTMLElement | null;
+  if (!bar) {
+    chip.style.left = '50%';
+    chip.style.top = `calc(10px + env(safe-area-inset-top))`;
+    chip.classList.remove('in-bar');
+    return;
+  }
+  chip.classList.add('in-bar');
+  const br = bar.getBoundingClientRect();
+  const kids = [...bar.children]
+    .filter((el) => (el as HTMLElement).offsetWidth > 0)
+    .map((el) => ({ el: el as HTMLElement, r: el.getBoundingClientRect() }))
+    .sort((x, y) => x.r.left - y.r.left);
+  const gaps: { from: number; to: number }[] = [];
+  let edge = br.left + 6;
+  for (const k of kids) {
+    gaps.push({ from: edge, to: k.r.left });
+    edge = Math.max(edge, k.r.right);
+  }
+  gaps.push({ from: edge, to: br.right - 6 });
+  const width = chip.offsetWidth;
+  const pad = 10;
+  let best = gaps.reduce((m, g) => (g.to - g.from > m.to - m.from ? g : m), gaps[0]);
+  if (best.to - best.from < width + pad * 2) {
+    const stats = bar.querySelector('.hud-stats') as HTMLElement | null;
+    const left = bar.querySelector('.wordmark') as HTMLElement | null;
+    const right = bar.querySelector('.hud-actions') as HTMLElement | null;
+    if (stats && left && right) {
+      stats.classList.add('np-hide');
+      best = { from: left.getBoundingClientRect().right, to: right.getBoundingClientRect().left };
+    }
+  }
+  const room = Math.max(120, best.to - best.from - pad * 2);
+  chip.style.maxWidth = `${room}px`;
+  chip.style.left = `${Math.round((best.from + best.to) / 2)}px`;
+  chip.style.top = `${Math.round(br.top + br.height / 2 + (parseFloat(getComputedStyle(bar).paddingTop) - parseFloat(getComputedStyle(bar).paddingBottom)) / 2)}px`;
 }
 
 function returnToShop(): void {
@@ -557,6 +616,9 @@ function onClick(event: MouseEvent): void {
       break;
     case 'sketch-next':
       flipSketch(1);
+      break;
+    case 'show-line':
+      setShowLine(target.getAttribute('data-id') === 'boy' ? 'boy' : 'girl');
       break;
     case 'sketch-pick':
       pickSketch();
@@ -875,14 +937,34 @@ function onPoster(): void {
   startShow(session.pendingTheme ?? pickTheme());
 }
 
-function unlockedSketches(): typeof SKETCHES {
-  const boys = session.mode === 'customer' && Boolean(session.customer?.boy);
+/** In the fashion show the designer picks the line; look 2 starts on the boys' line so the show has both. */
+function showLine(): 'girl' | 'boy' {
+  if (session.showLine) return session.showLine;
+  return session.show?.looks.length === 1 ? 'boy' : 'girl';
+}
+
+function sketchesFor(boys: boolean): typeof SKETCHES {
   return SKETCHES.filter((sketch) => save.sketches.includes(sketch.id) && (sketch.line === 'boy') === boys);
+}
+
+function unlockedSketches(): typeof SKETCHES {
+  const boys = session.mode === 'show' ? showLine() === 'boy' : Boolean(session.customer?.boy);
+  const list = sketchesFor(boys);
+  return list.length ? list : sketchesFor(!boys);
+}
+
+function setShowLine(line: 'girl' | 'boy'): void {
+  if (session.mode !== 'show' || showLine() === line || !sketchesFor(line === 'boy').length) return;
+  session.showLine = line;
+  session.sketchIndex = 0;
+  audio.page();
+  draw();
 }
 
 /** "dress" or "outfit", depending on who is being dressed. */
 function garmentWord(): string {
-  return session.customer?.boy && session.mode === 'customer' ? 'outfit' : 'dress';
+  if (session.mode === 'show') return showLine() === 'boy' ? 'outfit' : 'dress';
+  return session.customer?.boy ? 'outfit' : 'dress';
 }
 
 function sketchScene(): string {
@@ -900,6 +982,7 @@ function sketchScene(): string {
           <p class="eyebrow">${esc(title)}</p>
           <h1>${esc(sketch.name)}</h1>
         </div>
+        ${show ? lineToggle() : ''}
       </div>
       <div class="book" data-act="book">
         <div class="page-notes">
@@ -923,6 +1006,13 @@ function sketchScene(): string {
         ${show ? '<button class="btn secondary" type="button" data-act="leave-show">Leave the show</button>' : ''}
       </div>
     </div>`;
+}
+
+function lineToggle(): string {
+  const line = showLine();
+  const btn = (id: 'girl' | 'boy', label: string) =>
+    `<button type="button" role="tab" class="${line === id ? 'on' : ''}" data-act="show-line" data-id="${id}" aria-selected="${line === id}">${label}</button>`;
+  return `<div class="line-toggle" role="tablist" aria-label="Which line">${btn('girl', 'Girls')}${btn('boy', 'Boys')}</div>`;
 }
 
 function mountSketch(): () => void {
@@ -1616,6 +1706,8 @@ function finishOutfit(): void {
     session.show.looks.push(outfit);
     earn(12, 1, stars);
     session.draft = null;
+    session.showLine = null;
+    session.sketchIndex = 0;
     if (session.show.looks.length >= 3) {
       audio.sparkle();
       goto('runway');
@@ -1989,6 +2081,7 @@ function startShow(theme: Theme): void {
   };
   session.draft = null;
   session.sketchIndex = 0;
+  session.showLine = null;
   audio.chime();
   goto('sketch');
 }
@@ -2016,9 +2109,10 @@ function makeRivals(theme: Theme): Rival[] {
       acc: ['bow', 'shoes'],
     },
     {
-      name: 'Atelier Pip',
-      patterns: ['stripes', 'denim', 'solid'],
-      sketches: ['mermaid-gown', 'cherry-kimono', 'tiered-ruffle', 'peacock-train'],
+      // The boys' design house, so the show has boy models on the runway too.
+      name: 'Studio Kai',
+      patterns: ['stripes', 'denim', 'sequins', 'solid'],
+      sketches: ['sparkle-bomber', 'dance-tux', 'hero-cape-set', 'bold-blazer', 'party-zip', 'garden-shirt'],
       acc: ['buttons', 'belt', 'shoes'],
     },
     {

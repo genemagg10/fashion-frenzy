@@ -2,7 +2,7 @@
 
 export type GsThemeId = 'fairy' | 'mermaid' | 'space' | 'royal' | 'rock' | 'candy';
 export type GsKind = 'girl' | 'boy';
-export type GsSlot = 'head' | 'face' | 'neck' | 'back' | 'hand';
+export type GsSlot = 'head' | 'face' | 'neck' | 'back' | 'hand' | 'feet';
 
 export interface GsTheme {
   id: GsThemeId;
@@ -157,6 +157,9 @@ export const GS_HAIR: GsHair[] = [
   { id: 'prince-part', name: 'Prince Part', kind: 'boy', themes: ['royal'], color: '#6B4332' },
   { id: 'rock-hawk', name: 'Rock Hawk', kind: 'boy', themes: ['rock'], color: '#2C3338' },
   { id: 'fluffy-curls', name: 'Fluffy Curls', kind: 'boy', themes: ['candy'], color: '#6B4332' },
+  { id: 'sweet-swoop', name: 'Sweet Swoop', kind: 'boy', themes: [], color: '#4A2A1A' },
+  { id: 'cozy-coils', name: 'Cozy Coils', kind: 'boy', themes: [], color: '#1F1714' },
+  { id: 'sandy-crop', name: 'Sandy Crop', kind: 'boy', themes: [], color: '#B07A4A' },
 ];
 
 export interface GsAccessory {
@@ -167,7 +170,9 @@ export interface GsAccessory {
   color: string;
   /** Drawn width in avatar pixels, and where it sits. */
   w: number;
-  anchor: 'crown' | 'band' | 'ears' | 'bow' | 'eyes' | 'neck' | 'tie' | 'back' | 'cape' | 'pack' | 'grip' | 'strap' | 'guitar';
+  anchor: 'crown' | 'band' | 'ears' | 'bow' | 'eyes' | 'neck' | 'tie' | 'back' | 'cape' | 'pack' | 'grip' | 'strap' | 'guitar' | 'feet';
+  /** Shoes are cut for one kind of contestant. */
+  kind?: GsKind;
   /** Offsets from the anchor, in avatar pixels. */
   dx?: number;
   dy?: number;
@@ -203,7 +208,22 @@ export const GS_ACCESSORIES: GsAccessory[] = [
   { id: 'swirl-pop', name: 'Swirl Lollipop', slot: 'hand', themes: ['candy'], color: '#E56B93', w: 56, anchor: 'grip' },
   { id: 'planet-bag', name: 'Planet Bag', slot: 'hand', themes: ['space'], color: '#7A4E8A', w: 66, anchor: 'strap' },
   { id: 'shell-purse', name: 'Shell Purse', slot: 'hand', themes: ['mermaid'], color: '#F4B8C8', w: 64, anchor: 'strap' },
+  { id: 'fairy-flats', name: 'Petal Ribbon Flats', slot: 'feet', kind: 'girl', themes: ['fairy'], color: '#F4B8C8', w: 46, anchor: 'feet' },
+  { id: 'mermaid-jellies', name: 'Seashell Jellies', slot: 'feet', kind: 'girl', themes: ['mermaid'], color: '#8EC6E6', w: 47, anchor: 'feet' },
+  { id: 'space-boots', name: 'Moon Boots', slot: 'feet', kind: 'girl', themes: ['space'], color: '#CDB4E4', w: 47, anchor: 'feet' },
+  { id: 'royal-slippers', name: 'Glass Slippers', slot: 'feet', kind: 'girl', themes: ['royal'], color: '#8EC6E6', w: 46, anchor: 'feet' },
+  { id: 'rock-boots', name: 'Lightning Boots', slot: 'feet', kind: 'girl', themes: ['rock'], color: '#2C3338', w: 46, anchor: 'feet' },
+  { id: 'candy-janes', name: 'Bubblegum Janes', slot: 'feet', kind: 'girl', themes: ['candy'], color: '#E56B93', w: 44, anchor: 'feet' },
+  { id: 'pixie-boots', name: 'Pixie Boots', slot: 'feet', kind: 'boy', themes: ['fairy'], color: '#3E8F62', w: 52, anchor: 'feet' },
+  { id: 'wave-sneakers', name: 'Wave Sneakers', slot: 'feet', kind: 'boy', themes: ['mermaid'], color: '#2F7C8A', w: 53, anchor: 'feet' },
+  { id: 'astro-hightops', name: 'Astro High-Tops', slot: 'feet', kind: 'boy', themes: ['space'], color: '#24315C', w: 52, anchor: 'feet' },
+  { id: 'royal-loafers', name: 'Velvet Loafers', slot: 'feet', kind: 'boy', themes: ['royal'], color: '#24315C', w: 51, anchor: 'feet' },
+  { id: 'rock-hightops', name: 'Bolt High-Tops', slot: 'feet', kind: 'boy', themes: ['rock'], color: '#2C3338', w: 51, anchor: 'feet' },
+  { id: 'candy-sneakers', name: 'Candy Stripe Kicks', slot: 'feet', kind: 'boy', themes: ['candy'], color: '#F4B8C8', w: 51, anchor: 'feet' },
 ];
+
+/** Does this item fit this kind of contestant? (Shoes are cut for one kind.) */
+export const gsFits = (item: GsAccessory, kind: GsKind): boolean => !item.kind || item.kind === kind;
 
 export const GS_SKINS: { id: string; hex: string; name: string }[] = [
   { id: 'porcelain', hex: '#FFE0C8', name: 'Light' },

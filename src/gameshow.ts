@@ -9,6 +9,7 @@ import {
   GS_SKINS,
   GS_THEMES,
   gsAcc,
+  gsFits,
   gsHair,
   gsOutfit,
   gsTheme,
@@ -19,7 +20,7 @@ import {
   type GsTheme,
   type GsThemeId,
 } from './gsdata';
-import { accFileOf, avatarURL, hairTileURL, lookFiles } from './gsavatar';
+import { accFileOf, avatarURL, crownBox, hairTileURL, lookFiles, shoeFilesOf, shoeTileURL } from './gsavatar';
 import { GS_META } from './gsmeta';
 import { customerBust, pipSprite, spriteUrl } from './spritekit';
 
@@ -32,7 +33,8 @@ export interface GsHost {
 }
 
 type Phase = 'lobby' | 'intro' | 'dress' | 'walk' | 'judge' | 'results' | 'through' | 'out' | 'podium';
-type Tab = 'outfit' | 'hair' | 'acc';
+type Tab = 'outfit' | 'hair' | 'shoes' | 'acc';
+const TABS: Tab[] = ['outfit', 'hair', 'shoes', 'acc'];
 
 interface Score {
   theme: number;
@@ -56,6 +58,7 @@ interface Contestant {
 interface Offer {
   outfits: string[];
   hair: string[];
+  shoes: string[];
   acc: string[];
 }
 
@@ -63,8 +66,8 @@ const BASE = import.meta.env.BASE_URL || './';
 const STAGES = 3;
 const FIELD = [6, 4, 3];
 const DRESS_SECONDS = 90;
-const SLOTS: GsSlot[] = ['head', 'face', 'neck', 'back', 'hand'];
-const SLOT_NAME: Record<GsSlot, string> = { head: 'Head', face: 'Face', neck: 'Neck', back: 'Back', hand: 'Hand' };
+const SLOTS: GsSlot[] = ['head', 'face', 'neck', 'back', 'hand', 'feet'];
+const SLOT_NAME: Record<GsSlot, string> = { head: 'Head', face: 'Face', neck: 'Neck', back: 'Back', hand: 'Hand', feet: 'Feet' };
 const JUDGES = [
   { id: 'pip', name: 'Pip', role: 'Theme' },
   { id: 'noor', name: 'Noor', role: 'Colors' },
@@ -103,7 +106,7 @@ const st: {
   field: [],
   out: [],
   look: { kind: 'girl', skin: GS_SKINS[1].hex, outfit: DEFAULT.girl.outfit, hair: DEFAULT.girl.hair, acc: [] },
-  offer: { outfits: [], hair: [], acc: [] },
+  offer: { outfits: [], hair: [], shoes: [], acc: [] },
   tab: 'outfit',
   timeLeft: DRESS_SECONDS,
   saved: false,
@@ -148,7 +151,8 @@ function closeness(hex: string, palette: string[]): number {
   return Math.max(0, 1 - best / 150);
 }
 
-const FINISH = [0.2, 0.5, 0.75, 0.9, 1, 1];
+/** Finishing touches: one item per slot (head, face, neck, back, hand, feet). */
+const FINISH = [0.18, 0.48, 0.72, 0.87, 0.95, 1, 1];
 
 export function scoreLook(look: GsLook, themeId: GsThemeId, flair = 0): Score {
   const t = gsTheme(themeId);
@@ -168,7 +172,7 @@ export function scoreLook(look: GsLook, themeId: GsThemeId, flair = 0): Score {
   ];
   const wsum = weighted.reduce((s, [, w]) => s + w, 0);
   const color = weighted.reduce((s, [hex, w]) => s + closeness(hex, t.palette) * w, 0) / wsum;
-  const finish = FINISH[Math.min(5, items.length)];
+  const finish = FINISH[Math.min(6, items.length)];
   const ovation = outfitFit === 1 && hairFit === 1 && onAcc >= 3 && onAcc === items.length;
   const total = Math.max(0, Math.min(100, 100 * (0.5 * themeScore + 0.25 * color + 0.25 * finish) + (ovation ? 2 : 0) + flair));
   const paddle = (x: number) => Math.max(1, Math.min(10, Math.round(1 + 9 * x)));
@@ -195,11 +199,16 @@ function buildOffer(kind: GsKind, themeId: GsThemeId): Offer {
   const hairOn = hairs.filter((h) => h.themes.includes(themeId));
   const neutral = hairs.filter((h) => h.themes.length === 0);
   const hairOff = shuffle(hairs.filter((h) => h.themes.length && !h.themes.includes(themeId))).slice(0, kind === 'boy' ? 3 : 2);
-  const accOn = GS_ACCESSORIES.filter((a) => a.themes.includes(themeId));
-  const accOff = shuffle(GS_ACCESSORIES.filter((a) => !a.themes.includes(themeId))).slice(0, 4);
+  const extras = GS_ACCESSORIES.filter((a) => a.slot !== 'feet' && gsFits(a, kind));
+  const accOn = extras.filter((a) => a.themes.includes(themeId));
+  const accOff = shuffle(extras.filter((a) => !a.themes.includes(themeId))).slice(0, 4);
+  const shoes = GS_ACCESSORIES.filter((a) => a.slot === 'feet' && gsFits(a, kind));
+  const shoesOn = shoes.filter((a) => a.themes.includes(themeId));
+  const shoesOff = shuffle(shoes.filter((a) => !a.themes.includes(themeId))).slice(0, 3);
   return {
     outfits: shuffle(outfits).map((o) => o.id),
     hair: shuffle([...hairOn, ...neutral, ...hairOff]).map((h) => h.id),
+    shoes: shuffle([...shoesOn, ...shoesOff]).map((a) => a.id),
     acc: shuffle([...accOn, ...accOff])
       .sort((a, b) => SLOTS.indexOf(a.slot) - SLOTS.indexOf(b.slot))
       .map((a) => a.id),
@@ -214,11 +223,11 @@ export function rivalLook(kind: GsKind, skin: string, themeId: GsThemeId, effort
   const hairs = GS_HAIR.filter((h) => h.kind === kind);
   const hairOn = hairs.filter((h) => h.themes.includes(themeId));
   const hair = (hairOn.length && Math.random() < 0.35 + 0.55 * effort ? pick(hairOn) : pick(hairs)).id;
-  const count = Math.max(0, Math.min(5, Math.round(0.4 + effort * 3.6 + (Math.random() - 0.5) * 1.6)));
+  const count = Math.max(0, Math.min(6, Math.round(0.4 + effort * 4.1 + (Math.random() - 0.5) * 1.8)));
   const acc: string[] = [];
   for (const slot of shuffle(SLOTS)) {
     if (acc.length >= count) break;
-    const inSlot = GS_ACCESSORIES.filter((a) => a.slot === slot);
+    const inSlot = GS_ACCESSORIES.filter((a) => a.slot === slot && gsFits(a, kind));
     const on = inSlot.filter((a) => a.themes.includes(themeId));
     const careful = Math.random() < 0.4 + 0.55 * effort;
     if (careful && !on.length) continue;
@@ -331,7 +340,9 @@ export function gsFiles(): string[] {
     return [...files];
   }
   add(lookFiles(st.look));
-  for (const id of st.offer.outfits) add(lookFiles({ outfit: id, hair: st.look.hair, acc: [] }));
+  const shoes = st.offer.shoes[0] ? [st.offer.shoes[0]] : [];
+  for (const id of st.offer.outfits) add(lookFiles({ outfit: id, hair: st.look.hair, acc: shoes }));
+  for (const id of st.offer.shoes) add(shoeFilesOf(id));
   for (const id of st.offer.hair) add(lookFiles({ outfit: st.look.outfit, hair: id, acc: [] }));
   for (const id of st.offer.acc) files.add(accFileOf(id));
   for (const c of [...st.field, ...st.out]) add(lookFiles(c.look));
@@ -340,7 +351,7 @@ export function gsFiles(): string[] {
     for (const e of ['happy', 'love', 'thinking']) files.add(`sprites/customers/bust/${who}-${e}.png`);
   }
   for (const c of CROWD) files.add(`sprites/runway/crowd-${c}.png`);
-  add(['sprites/runway/trophy.png', 'sprites/runway/fx-flash.png', 'sprites/gs/stage/podium.png']);
+  add(['sprites/runway/trophy.png', 'sprites/runway/fx-flash.png', 'sprites/gs/stage/podium.png', 'sprites/gs/acc/gold-crown.png']);
   return [...files];
 }
 
@@ -493,6 +504,10 @@ function tileHtml(tab: Tab, id: string): string {
   const a = gsAcc(id);
   if (!a) return '';
   const on = look.acc.includes(id);
+  if (tab === 'shoes') {
+    return `<button type="button" class="gs-tile shoe ${on ? 'on' : ''}" data-act="gs-pick" data-kind="acc" data-id="${id}" aria-pressed="${on}">
+      <img class="sprite gs-tile-shoe" width="200" height="120" alt="" src="${shoeTileURL(id, look.skin)}"><span>${esc(a.name)}</span></button>`;
+  }
   return `<button type="button" class="gs-tile acc ${on ? 'on' : ''}" data-act="gs-pick" data-kind="acc" data-id="${id}" aria-pressed="${on}">
     <em>${SLOT_NAME[a.slot]}</em><span class="gs-acc-box">${accImg(id)}</span><span>${esc(a.name)}</span></button>`;
 }
@@ -505,8 +520,12 @@ function accImg(id: string): string {
   return `<img class="sprite gs-tile-acc" width="${w}" height="${h}" style="width:${w}px;height:${h}px" alt="" src="${spriteUrl(accFileOf(id))}">`;
 }
 
+function extrasCount(): number {
+  return st.look.acc.filter((id) => gsAcc(id)?.slot !== 'feet').length;
+}
+
 function gridHtml(): string {
-  const ids = st.tab === 'outfit' ? st.offer.outfits : st.tab === 'hair' ? st.offer.hair : st.offer.acc;
+  const ids = st.tab === 'outfit' ? st.offer.outfits : st.tab === 'hair' ? st.offer.hair : st.tab === 'shoes' ? st.offer.shoes : st.offer.acc;
   return ids.map((id) => tileHtml(st.tab, id)).join('');
 }
 
@@ -524,6 +543,7 @@ function dressHtml(): string {
   const tabs: [Tab, string][] = [
     ['outfit', 'Outfits'],
     ['hair', 'Hair'],
+    ['shoes', 'Shoes'],
     ['acc', 'Extras'],
   ];
   return `<div class="gs-dress">
@@ -534,7 +554,7 @@ function dressHtml(): string {
     </div>
     <section class="gs-closet" aria-label="Wardrobe">
       <div class="gs-tabs" role="tablist">
-        ${tabs.map(([id, label]) => `<button type="button" role="tab" class="gs-tab ${st.tab === id ? 'on' : ''}" data-act="gs-tab" data-id="${id}" aria-selected="${st.tab === id}">${label}${id === 'acc' ? `<small>${st.look.acc.length}</small>` : ''}</button>`).join('')}
+        ${tabs.map(([id, label]) => `<button type="button" role="tab" class="gs-tab ${st.tab === id ? 'on' : ''}" data-act="gs-tab" data-id="${id}" aria-selected="${st.tab === id}">${label}${id === 'acc' ? `<small>${extrasCount()}</small>` : ''}</button>`).join('')}
       </div>
       <div class="gs-grid" data-tab="${st.tab}">${gridHtml()}</div>
       <div class="gs-dock"><button class="btn gs-ready" type="button" data-act="gs-ready">Walk the runway</button></div>
@@ -566,7 +586,7 @@ function judgeLine(i: number, s: Score, t: GsTheme): string {
   }
   if (p >= 9) return 'Every detail — wow!';
   if (p >= 7) return 'Nice finishing touches!';
-  return 'Try a crown, wings or a prop!';
+  return 'Try shoes, a crown or a prop!';
 }
 
 function judgeFace(i: number, p: number): string {
@@ -637,7 +657,7 @@ function tip(s: Score, t: GsTheme): string {
   const gaps: [number, string][] = [
     [s.theme, `The judges hoped for ${t.wants.slice(0, 3).join(', ')}. A matching outfit and hairstyle is a great start.`],
     [s.color, `Colors from the ${t.name} palette make a look glow.`],
-    [s.finish, 'Add more extras: something for your head, face, neck, back and hand.'],
+    [s.finish, 'Add more finishing touches: shoes, plus something for your head, face, neck, back and hand.'],
   ];
   gaps.sort((a, b) => a[0] - b[0]);
   return gaps[0][1];
@@ -673,7 +693,17 @@ function podiumHtml(): string {
   const spot = (i: number) => {
     const c = order[i];
     if (!c) return '';
-    return `<figure class="gs-pod p${i + 1} ${c.you ? 'me' : ''}">${i === 0 ? '<span class="gs-crown" aria-hidden="true">♛</span>' : ''}${av(c.look)}<figcaption>${esc(c.name)}</figcaption></figure>`;
+    if (i > 0) return `<figure class="gs-pod p${i + 1} ${c.you ? 'me' : ''}">${av(c.look)}<figcaption>${esc(c.name)}</figcaption></figure>`;
+    // The winner's own headwear comes off so the big gold crown can land on their head.
+    const look = { ...c.look, acc: c.look.acc.filter((id) => gsAcc(id)?.slot !== 'head') };
+    const box = crownBox(look.outfit);
+    const src = spriteUrl('sprites/gs/acc/gold-crown.png');
+    const sparks = Array.from({ length: 12 }, (_, k) => `<i style="--a:${k * 30 + 15}deg;--k:${k % 4}"></i>`).join('');
+    return `<figure class="gs-pod p1 ${c.you ? 'me' : ''}">${av(look)}
+      <span class="gs-crown" aria-hidden="true" style="left:${box.left.toFixed(2)}%;top:${box.top.toFixed(2)}%;width:${box.width.toFixed(2)}%">
+        <span class="gs-crown-drop"><img class="sprite" width="244" height="170" alt="" src="${src}"><b class="gs-crown-glint" style="--m:url('${src}')"></b></span>
+        <span class="gs-crown-sparks">${sparks}</span>
+      </span><figcaption>${esc(c.name)}</figcaption></figure>`;
   };
   return `<div class="gs-podium">
     ${confetti(place === 0 ? 60 : 36)}
@@ -716,6 +746,8 @@ export function gsMount(): () => void {
   if (st.phase === 'podium') {
     audio.stinger(yourPlace() === 0 ? 'win' : 'through');
     audio.cheer();
+    const t = window.setTimeout(() => audio.sparkle(), 1150);
+    stops.push(() => window.clearTimeout(t));
   }
   return () => stops.forEach((s) => s());
 }
@@ -736,8 +768,7 @@ function mountDress(): () => void {
     const dx = e.clientX - sx;
     const dy = e.clientY - sy;
     if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.6) {
-      const order: Tab[] = ['outfit', 'hair', 'acc'];
-      const next = order[(order.indexOf(st.tab) + (dx < 0 ? 1 : 2)) % 3];
+      const next = TABS[(TABS.indexOf(st.tab) + (dx < 0 ? 1 : TABS.length - 1)) % TABS.length];
       setTab(next, dx < 0 ? 'left' : 'right');
     }
   };
@@ -793,7 +824,7 @@ function refreshDress(): void {
     grid.scrollTop = scroll;
   }
   const count = document.querySelector('.gs-tab[data-id="acc"] small');
-  if (count) count.textContent = String(st.look.acc.length);
+  if (count) count.textContent = String(extrasCount());
   const me = document.querySelector('.gs-me');
   me?.classList.remove('pop');
   void (me as HTMLElement | null)?.offsetWidth;
@@ -931,7 +962,7 @@ export function gsAct(act: string, id: string, target: Element): boolean {
       host?.draw();
       return true;
     case 'gs-tab':
-      if (id === 'outfit' || id === 'hair' || id === 'acc') setTab(id);
+      if ((TABS as string[]).includes(id)) setTab(id as Tab);
       return true;
     case 'gs-pick':
       pickItem(target.getAttribute('data-kind') ?? '', id);
@@ -1004,7 +1035,7 @@ export function gsDebug() {
       st.look.hair = st.offer.hair.find(on.hair) ?? st.look.hair;
       const acc: string[] = [];
       for (const slot of SLOTS) {
-        const hit = st.offer.acc.find((id) => on.acc(id) && gsAcc(id)?.slot === slot);
+        const hit = [...st.offer.acc, ...st.offer.shoes].find((id) => on.acc(id) && gsAcc(id)?.slot === slot);
         if (hit) acc.push(hit);
       }
       st.look.acc = acc;
@@ -1013,6 +1044,13 @@ export function gsDebug() {
     rivals(effort: number): void {
       const t = theme().id;
       for (const c of st.field) if (!c.you) c.look = rivalLook(c.kind, c.skin, t, effort);
+    },
+    /** Jump straight to the podium with the current field (for screenshot checks). */
+    podium(): void {
+      st.stage = FIELD.length - 1;
+      st.field = st.field.slice(0, 3);
+      st.phase = 'podium';
+      host?.draw();
     },
     worst(): void {
       const t = theme().id;

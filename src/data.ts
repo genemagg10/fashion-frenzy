@@ -578,7 +578,7 @@ export const THEMES: Theme[] = [
     chips: ['Flowers', 'Soft colors', 'Twirly'],
     colors: ['#F4B8C8', '#3E8F62', '#F6D56B', '#CDB4E4'],
     patterns: ['floral', 'polka', 'tulle', 'solid'],
-    sketches: ['garden-gown', 'twirl-set', 'sunny-dress', 'pleat-parade'],
+    sketches: ['garden-gown', 'twirl-set', 'sunny-dress', 'pleat-parade', 'garden-shirt', 'knit-set'],
   },
   {
     id: 'starry',
@@ -588,7 +588,7 @@ export const THEMES: Theme[] = [
     chips: ['Shine', 'Deep colors', 'Drama'],
     colors: ['#24315C', '#F6D56B', '#7A4E8A', '#F7F1E6'],
     patterns: ['sequins', 'velvet', 'solid', 'rainbow'],
-    sketches: ['hero-cape', 'garden-gown', 'jumpsuit', 'puff-pencil'],
+    sketches: ['hero-cape', 'garden-gown', 'jumpsuit', 'puff-pencil', 'sparkle-bomber', 'hero-cape-set'],
   },
   {
     id: 'picnic',
@@ -598,7 +598,7 @@ export const THEMES: Theme[] = [
     chips: ['Bright', 'Comfy', 'Happy'],
     colors: ['#F6D56B', '#E8943A', '#A8C3A0', '#F7F1E6'],
     patterns: ['stripes', 'polka', 'floral', 'solid'],
-    sketches: ['sunny-dress', 'twirl-set', 'palazzo', 'pleat-parade'],
+    sketches: ['sunny-dress', 'twirl-set', 'palazzo', 'pleat-parade', 'garden-shirt', 'cozy-hoodie'],
   },
   {
     id: 'rainy',
@@ -608,7 +608,7 @@ export const THEMES: Theme[] = [
     chips: ['Cozy', 'Coats', 'Blues'],
     colors: ['#2F7C8A', '#8EC6E6', '#6B4332', '#24315C'],
     patterns: ['denim', 'solid', 'stripes', 'velvet'],
-    sketches: ['rain-coat', 'crop-jacket', 'palazzo', 'jumpsuit'],
+    sketches: ['rain-coat', 'crop-jacket', 'palazzo', 'jumpsuit', 'cozy-hoodie', 'bold-blazer'],
   },
   {
     id: 'birthday',
@@ -618,7 +618,7 @@ export const THEMES: Theme[] = [
     chips: ['Sparkle', 'Party', 'Pink & gold'],
     colors: ['#E56B93', '#F6D56B', '#7A4E8A', '#F7F1E6'],
     patterns: ['sequins', 'polka', 'rainbow', 'tulle'],
-    sketches: ['twirl-set', 'hero-cape', 'garden-gown', 'sunny-dress'],
+    sketches: ['twirl-set', 'hero-cape', 'garden-gown', 'sunny-dress', 'party-zip', 'dance-tux'],
   },
 ];
 

@@ -98,7 +98,7 @@ function asGs(value: unknown): Outfit['gs'] | undefined {
   if (typeof g.outfit !== 'string' || !GS_OUTFITS.some((o) => o.id === g.outfit)) return undefined;
   if (typeof g.hair !== 'string' || !GS_HAIR.some((h) => h.id === g.hair)) return undefined;
   if (typeof g.skin !== 'string' || !/^#[0-9a-fA-F]{6}$/.test(g.skin)) return undefined;
-  const acc = Array.isArray(g.acc) ? g.acc.filter((a): a is string => typeof a === 'string' && GS_ACCESSORIES.some((x) => x.id === a)).slice(0, 5) : [];
+  const acc = Array.isArray(g.acc) ? g.acc.filter((a): a is string => typeof a === 'string' && GS_ACCESSORIES.some((x) => x.id === a)).slice(0, 6) : [];
   const theme = typeof g.theme === 'string' && GS_THEMES.some((t) => t.id === g.theme) ? g.theme : 'fairy';
   const place = typeof g.place === 'number' ? Math.max(0, Math.min(5, Math.round(g.place))) : 0;
   return { kind: g.kind, skin: g.skin, outfit: g.outfit, hair: g.hair, acc, theme, place };
